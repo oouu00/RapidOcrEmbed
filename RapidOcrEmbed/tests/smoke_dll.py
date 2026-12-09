@@ -45,9 +45,10 @@ def main():
         assert length > 1, "OCR returned no text"
         text = c.create_string_buffer(length + 1)
         assert dll.OcrGetResult(handle, text, len(text)) > 0
-        assert text.value.decode("utf-8").strip(), "OCR returned blank text"
+        assert "你好" in text.value.decode("utf-8"), "Expected Chinese fixture text was not recognized"
         print(f"OCR result: {text.value.decode('utf-8')}")
 
+        data = (root / "测试" / "333.jpg").read_bytes()
         assert dll.OcrDetectTableMem(handle, data, len(data), c.byref(param)), "Table inference failed"
         length = dll.OcrGetTableLen(handle)
         assert length > 1, "Table inference returned no HTML"

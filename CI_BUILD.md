@@ -38,7 +38,7 @@ python -m pip install MNN==3.6.2 PyYAML==6.0.3 cmake==3.31.10
 $env:PYTHONUTF8 = '1'
 $env:CMAKE_GENERATOR = 'Visual Studio 17 2022'
 $env:CMAKE_GENERATOR_TOOLSET = 'v142'
-$env:MNN_CONVERTER = python -c "import sysconfig; print(sysconfig.get_path('scripts') + '/mnnconvert.exe')"
+$env:MNN_CONVERTER = 'python_mnn'
 Get-ChildItem 'RapidOcrEmbed/压缩包解压后到当前目录/*.rar' | ForEach-Object {
     7z x $_.FullName '-oRapidOcrEmbed' -y
 }

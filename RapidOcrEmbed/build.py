@@ -57,6 +57,9 @@ MNN_CONVERTER = os.environ.get("MNN_CONVERTER", "mnnconvert")
 def find_mnn_converter():
     """查找mnnconvert工具"""
     # 1. 环境变量
+    if MNN_CONVERTER == "python_mnn":
+        import MNN.tools.mnnconvert
+        return "python_mnn"
     if os.path.isfile(MNN_CONVERTER):
         return MNN_CONVERTER
     # 2. MNN_lib 目录
@@ -157,7 +160,8 @@ def convert_to_mnn(onnx_path, converter_path, quant="none"):
         tmp_mnn = os.path.splitext(tmp_onnx)[0] + '.mnn'
         shutil.copy2(onnx_path, tmp_onnx)
 
-        cmd = ([sys.executable, "-m", "MNN.tools.mnnconvert"]
+        # The Windows CLI crashes in post-conversion UUID logging; use the conversion API directly.
+        cmd = ([sys.executable, "-c", "import sys; from MNN.tools.mnnconvert import convert; convert(sys.argv)"]
                if converter_path == "python_mnn" else [converter_path])
         cmd.extend(["-f", "ONNX", "--modelFile", tmp_onnx,
                     "--MNNModel", tmp_mnn, "--bizCode", "biz"])
