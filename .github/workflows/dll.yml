@@ -1,0 +1,92 @@
+name: Build and release DLLs
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows x64 / ${{ matrix.model }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [small, medium]
+    env:
+      PYTHONUTF8: '1'
+      CMAKE_GENERATOR: Visual Studio 17 2022
+      CMAKE_GENERATOR_TOOLSET: v142
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build tools
+        run: |
+          python -m pip install MNN==3.6.2 PyYAML==6.0.3 cmake==3.31.10
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The bundled converter is a launcher tied to the original author's Python path.
+          $converter = python -c "import sysconfig; print(sysconfig.get_path('scripts') + '/mnnconvert.exe')"
+          "MNN_CONVERTER=$converter" >> $env:GITHUB_ENV
+      - name: Test build failure handling
+        run: python -m unittest discover -s RapidOcrEmbed/tests -p 'test_*.py'
+      - name: Extract static dependencies
+        run: |
+          Get-ChildItem 'RapidOcrEmbed/压缩包解压后到当前目录/*.rar' | ForEach-Object {
+            7z x $_.FullName '-oRapidOcrEmbed' -y -bso0 -bsp0
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Download pinned models
+        run: python RapidOcrEmbed/download_models.py ${{ matrix.model }}
+      - name: Build embedded DLL
+        run: python RapidOcrEmbed/build.py ${{ matrix.model }} --quant none
+      - name: Test DLL exports and embedded inference
+        run: python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none.dll
+      - name: Package DLL and API header
+        run: |
+          $package = 'dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64'
+          New-Item -ItemType Directory -Path "$package/LICENSES" -Force | Out-Null
+          Copy-Item 'RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none.dll' "$package/RapidOcrOnnx_${{ matrix.model }}.dll"
+          Copy-Item 'RapidOcrEmbed/win-CLIB-CPU-x64-${{ matrix.model }}/import/Release/RapidOcrOnnxStatic.lib' "$package/RapidOcrOnnx_${{ matrix.model }}.lib"
+          Copy-Item 'RapidOcrEmbed/include/OcrLiteCApi.h', 'RapidOcrEmbed/LICENSE', 'RapidOcrEmbed/NOTICE', 'CI_BUILD.md' $package
+          Copy-Item 'LICENSES/*' "$package/LICENSES"
+          Get-FileHash "$package/*.dll" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content "$package/SHA256SUMS.txt" -Encoding utf8
+          Compress-Archive -Path "$package/*" -DestinationPath "$package.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RapidOcrEmbed-${{ matrix.model }}-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: RapidOcrEmbed-*-windows-x64
+          path: dist
+          merge-multiple: true
+      - name: Publish both validated variants
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/*.zip --verify-tag --title "RapidOcrEmbed $RELEASE_TAG" --generate-notes

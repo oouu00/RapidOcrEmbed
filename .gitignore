@@ -51,6 +51,8 @@ Desktop.ini
 # Large binary dependencies (download from Releases)
 RapidOcrEmbed/onnxruntime-static/
 RapidOcrEmbed/opencv-static/
+RapidOcrEmbed/MNN_lib/
+RapidOcrEmbed/win-*/
 RapidOcrEmbed/模型转二进制/models/
 
 # Auto-generated model headers

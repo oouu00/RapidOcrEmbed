@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import shutil
+import tempfile
 
 # 模型版本配置
 MODEL_VERSIONS = {
@@ -141,8 +142,8 @@ def convert_to_mnn(onnx_path, converter_path, quant="none"):
     """
     suffix = {"none": "", "fp16": "_fp16", "int8": "_int8w"}
     mnn_path = os.path.splitext(onnx_path)[0] + suffix.get(quant, "") + '.mnn'
-    if not os.path.exists(onnx_path):
-        return onnx_path
+    if not os.path.isfile(onnx_path):
+        raise FileNotFoundError(onnx_path)
     if os.path.exists(mnn_path) and os.path.getmtime(mnn_path) >= os.path.getmtime(onnx_path):
         print(f'  MNN cache hit: {os.path.basename(mnn_path)}')
         return mnn_path
@@ -151,36 +152,28 @@ def convert_to_mnn(onnx_path, converter_path, quant="none"):
     print(f'  Converting {os.path.basename(onnx_path)} -> MNN ({quant_label})...')
     
     # 复制到临时目录避免中文路径问题
-    tmp_dir = os.path.join(os.environ.get("TEMP", os.path.dirname(onnx_path)), "mnn_convert")
-    os.makedirs(tmp_dir, exist_ok=True)
-    tmp_onnx = os.path.join(tmp_dir, os.path.basename(onnx_path))
-    tmp_mnn = os.path.splitext(tmp_onnx)[0] + '.mnn'
-    shutil.copy2(onnx_path, tmp_onnx)
-    
-    if converter_path == "python_mnn":
-        cmd = [sys.executable, "-m", "MNN.tools.mnnconvert",
-               "-f", "ONNX", "--modelFile", tmp_onnx, "--MNNModel", tmp_mnn, "--bizCode", "biz"]
-    else:
-        cmd = [converter_path, "-f", "ONNX", "--modelFile", tmp_onnx, "--MNNModel", tmp_mnn, "--bizCode", "biz"]
-    
-    if quant == "fp16":
-        cmd.append("--fp16")
-    elif quant == "int8":
-        cmd.extend(["--weightQuantBits", "8"])
-    
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if os.path.exists(tmp_mnn):
+    with tempfile.TemporaryDirectory(prefix="mnn_convert_") as tmp_dir:
+        tmp_onnx = os.path.join(tmp_dir, os.path.basename(onnx_path))
+        tmp_mnn = os.path.splitext(tmp_onnx)[0] + '.mnn'
+        shutil.copy2(onnx_path, tmp_onnx)
+
+        cmd = ([sys.executable, "-m", "MNN.tools.mnnconvert"]
+               if converter_path == "python_mnn" else [converter_path])
+        cmd.extend(["-f", "ONNX", "--modelFile", tmp_onnx,
+                    "--MNNModel", tmp_mnn, "--bizCode", "biz"])
+        if quant == "fp16":
+            cmd.append("--fp16")
+        elif quant == "int8":
+            cmd.extend(["--weightQuantBits", "8"])
+
+        subprocess.run(cmd, check=True)
+        if not os.path.isfile(tmp_mnn) or os.path.getsize(tmp_mnn) == 0:
+            raise RuntimeError(f"MNN conversion produced no model: {onnx_path}")
         shutil.copy2(tmp_mnn, mnn_path)
         onnx_mb = os.path.getsize(onnx_path) / 1024 / 1024
         mnn_mb = os.path.getsize(mnn_path) / 1024 / 1024
         print(f'  MNN: {onnx_mb:.1f}MB -> {mnn_mb:.1f}MB ({quant_label})')
-        # 清理临时文件
-        os.remove(tmp_onnx)
-        os.remove(tmp_mnn)
         return mnn_path
-    else:
-        print(f'  MNN conversion failed: {result.stderr[:300]}')
-        return onnx_path
 
 
 def convert_to_ort(onnx_path):
@@ -215,6 +208,10 @@ def generate_embedded_models(version, models_dir, output_dir, quant="none"):
     import yaml
     
     config = MODEL_VERSIONS[version]
+    for relative_path in (*config.values(), CLS_MODEL, IMG_ORI_MODEL, TABLE_MODEL, TABLE_CONFIG):
+        path = os.path.join(models_dir, relative_path)
+        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            raise FileNotFoundError(f"Required model/config is missing or empty: {path}")
     
     # 清理输出目录
     if os.path.exists(output_dir):
@@ -334,7 +331,7 @@ def build_version(version, base_dir, models_dir, quant="none"):
     MT_ENABLED = "True"
     ONNX_TYPE = "CPU"
     EMBEDDED_MODELS = "ON"
-    BUILD_CMAKE_T = "v142"  # VS 2019
+    BUILD_CMAKE_T = os.environ.get("CMAKE_GENERATOR_TOOLSET", "v142")
     BUILD_CMAKE_A = "x64"
     
     # 生成嵌入式模型头文件
@@ -434,6 +431,9 @@ def build_version(version, base_dir, models_dir, quant="none"):
     
     dll_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}.dll")
     lib_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}.lib")
+    if not all(os.path.isfile(path) and os.path.getsize(path) for path in (dll_src, lib_src)):
+        print("Build output is missing or empty")
+        return False
     
     if os.path.exists(dll_src):
         shutil.copy2(dll_src, dll_dst)
@@ -568,6 +568,8 @@ def main():
             size = os.path.getsize(path) / 1024 / 1024
             print(f"  {f}: {size:.2f} MB")
 
+    return 0 if success_count == len(versions_to_build) else 1
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

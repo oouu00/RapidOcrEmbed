@@ -27,7 +27,7 @@ endif ()
 
 set(CMAKE_CXX_STANDARD 17)
 # ONNX Runtime 1.26.0 headers use dynamic exception specifications not allowed in strict C++17
-add_compile_options(/permissive)
+add_compile_options(/permissive /utf-8)
 add_definitions(-DUNICODE -D_UNICODE)
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_definitions("-Wall -g -O0")
@@ -126,6 +126,8 @@ elseif (OCR_OUTPUT STREQUAL "CLIB") # CLIB (DLL + Static Lib)
     # 动态库 (DLL) — OUTPUT_NAME 与静态库统一为 RapidOcrOnnxStatic
     add_library(RapidOcrOnnx SHARED ${OCR_COMPILE_CODE})
     set_target_properties(RapidOcrOnnx PROPERTIES OUTPUT_NAME "RapidOcrOnnxStatic")
+    # Keep the DLL import library separate from the Qt static library of the same name.
+    set_target_properties(RapidOcrOnnx PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/import")
     target_compile_definitions(RapidOcrOnnx PRIVATE __CLIB__)
     target_link_libraries(RapidOcrOnnx ${MNN_LIB} ${OnnxRuntime_LIBS} ${OpenCV_LIBS})
 

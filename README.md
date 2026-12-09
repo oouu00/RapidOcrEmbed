@@ -2,6 +2,8 @@
 
 > 单文件 PP-OCRv6 OCR DLL（模型内嵌）+ 基于 Qt 的 OCR 应用（GUI / CLI / HTTP / 截图 / TextClick）
 
+small / medium Windows DLL: [CI 构建与发布说明](CI_BUILD.md) · [Actions](https://github.com/cary-rowen/RapidOcrEmbed/actions/workflows/dll.yml) · [下载 Releases](https://github.com/cary-rowen/RapidOcrEmbed/releases)
+
 [English](#english) | [中文](#中文)
 
 <a id="english"></a>
