@@ -11,6 +11,7 @@ RapidOcrMnn 编译脚本
 用法:
     python build.py                    # 编译所有版本 (FP32)
     python build.py small              # 只编译small版本
+    python build.py small --dll-only   # DLL + 导入库，不编译 Qt 使用的静态库
     python build.py tiny medium        # 编译tiny和medium版本
     python build.py small --quant fp16 # small版本, MNN FP16量化
     python build.py --quant int8       # 所有版本, MNN INT8权重量化
@@ -323,7 +324,7 @@ def generate_embedded_models(version, models_dir, output_dir, quant="none"):
     return total_size
 
 
-def build_version(version, base_dir, models_dir, quant="none"):
+def build_version(version, base_dir, models_dir, quant="none", dll_only=False):
     """编译指定版本
     
     quant: MNN量化选项 "none" | "fp16" | "int8"
@@ -405,6 +406,8 @@ def build_version(version, base_dir, models_dir, quant="none"):
         "--config", BUILD_TYPE,
         "-j", str(num_processors)
     ]
+    if dll_only:
+        build_cmd.extend(["--target", "RapidOcrOnnx"])
     
     print(f"\n执行编译 (使用 {num_processors} 个处理器)...")
     result = subprocess.run(build_cmd, cwd=build_dir, capture_output=False)
@@ -420,11 +423,12 @@ def build_version(version, base_dir, models_dir, quant="none"):
         "--target", "install"
     ]
     
-    print("\n执行安装...")
-    result = subprocess.run(install_cmd, cwd=build_dir, capture_output=False)
-    if result.returncode != 0:
-        print("安装失败!")
-        return False
+    if not dll_only:
+        print("\n执行安装...")
+        result = subprocess.run(install_cmd, cwd=build_dir, capture_output=False)
+        if result.returncode != 0:
+            print("安装失败!")
+            return False
     
     # 复制输出文件到output目录
     output_dir = os.path.join(base_dir, "output")
@@ -432,9 +436,12 @@ def build_version(version, base_dir, models_dir, quant="none"):
     
     dll_src = os.path.join(build_dir, "Release", "RapidOcrOnnxStatic.dll")
     lib_src = os.path.join(build_dir, "Release", "RapidOcrOnnxStatic.lib")
+    if dll_only:
+        lib_src = os.path.join(build_dir, "import", "Release", "RapidOcrOnnxStatic.lib")
     
     dll_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}.dll")
-    lib_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}.lib")
+    lib_suffix = "_import" if dll_only else ""
+    lib_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}{lib_suffix}.lib")
     if not all(os.path.isfile(path) and os.path.getsize(path) for path in (dll_src, lib_src)):
         print("Build output is missing or empty")
         return False
@@ -498,6 +505,7 @@ def interactive_menu():
 def main():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     models_dir = os.path.join(base_dir, "模型转二进制", "models")
+    dll_only = False
 
     if len(sys.argv) > 1:
         quant = "none"
@@ -513,6 +521,9 @@ def main():
                     print(f"错误: 无效的量化选项 '{args[i+1]}'，可选: none, fp16, int8")
                     sys.exit(1)
                 i += 2
+            elif args[i] == "--dll-only":
+                dll_only = True
+                i += 1
             elif args[i].lower() in MODEL_VERSIONS:
                 versions_to_build.append(args[i].lower())
                 i += 1
@@ -554,7 +565,7 @@ def main():
         print(f"编译 {version} 版本")
         print("=" * 60)
 
-        if build_version(version, base_dir, models_dir, quant):
+        if build_version(version, base_dir, models_dir, quant, dll_only=dll_only):
             success_count += 1
             print(f"{version} 版本编译成功!")
         else:

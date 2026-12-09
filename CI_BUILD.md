@@ -43,10 +43,12 @@ Get-ChildItem 'RapidOcrEmbed/压缩包解压后到当前目录/*.rar' | ForEach-
     7z x $_.FullName '-oRapidOcrEmbed' -y
 }
 python RapidOcrEmbed/download_models.py small
-python RapidOcrEmbed/build.py small --quant none
+python RapidOcrEmbed/build.py small --quant none --dll-only
 python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_small_none.dll
 ```
 
-把 `small` 替换为 `medium` 可构建另一档。模型下载地址固定到
+把 `small` 替换为 `medium` 可构建另一档。`--dll-only` 只构建 DLL 和导入库，
+导入库输出为 `output/RapidOcrOnnx_small_none_import.lib`，不会覆盖原静态库。
+省略该参数仍会构建原有的 DLL 和 Qt 静态库。模型下载地址固定到
 PaddlePaddle 官方 Hugging Face 仓库的提交；旧图片方向模型来自 SWHL/RapidOCR。
 具体版本见 `RapidOcrEmbed/download_models.py`。此流程不构建 Qt 应用。

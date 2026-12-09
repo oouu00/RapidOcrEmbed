@@ -4,10 +4,6 @@
 #include <string>
 #include <vector>
 
-#ifdef __EMBEDDED_MODELS__
-#include "models/embedded_models.h"
-#endif
-
 class ModelLoader {
 public:
     static bool loadKeysFromMemory(

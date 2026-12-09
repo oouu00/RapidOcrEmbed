@@ -49,7 +49,7 @@ jobs:
       - name: Download pinned models
         run: python RapidOcrEmbed/download_models.py ${{ matrix.model }}
       - name: Build embedded DLL
-        run: python RapidOcrEmbed/build.py ${{ matrix.model }} --quant none
+        run: python RapidOcrEmbed/build.py ${{ matrix.model }} --quant none --dll-only
       - name: Test DLL exports and embedded inference
         run: python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none.dll
       - name: Package DLL and API header
