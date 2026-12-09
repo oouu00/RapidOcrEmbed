@@ -338,6 +338,7 @@ def build_version(version, base_dir, models_dir, quant="none", dll_only=False):
     EMBEDDED_MODELS = "ON"
     BUILD_CMAKE_T = os.environ.get("CMAKE_GENERATOR_TOOLSET", "v142")
     BUILD_CMAKE_A = "x64"
+    dll_name = f"RapidOcrOnnx_{version}" if dll_only else "RapidOcrOnnxStatic"
     
     # 生成嵌入式模型头文件
     output_dir = os.path.join(base_dir, "include", "models")
@@ -385,6 +386,7 @@ def build_version(version, base_dir, models_dir, quant="none", dll_only=False):
         f"-DOCR_BUILD_CRT={MT_ENABLED}",
         f"-DOCR_ONNX={ONNX_TYPE}",
         f"-DOCR_EMBEDDED_MODELS={EMBEDDED_MODELS}",
+        f"-DOCR_DLL_NAME={dll_name}",
         ".."
     ]
     
@@ -434,10 +436,10 @@ def build_version(version, base_dir, models_dir, quant="none", dll_only=False):
     output_dir = os.path.join(base_dir, "output")
     os.makedirs(output_dir, exist_ok=True)
     
-    dll_src = os.path.join(build_dir, "Release", "RapidOcrOnnxStatic.dll")
+    dll_src = os.path.join(build_dir, "Release", f"{dll_name}.dll")
     lib_src = os.path.join(build_dir, "Release", "RapidOcrOnnxStatic.lib")
     if dll_only:
-        lib_src = os.path.join(build_dir, "import", "Release", "RapidOcrOnnxStatic.lib")
+        lib_src = os.path.join(build_dir, "import", "Release", f"{dll_name}.lib")
     
     dll_dst = os.path.join(output_dir, f"RapidOcrOnnx_{version}_{quant}.dll")
     lib_suffix = "_import" if dll_only else ""

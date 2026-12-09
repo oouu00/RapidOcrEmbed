@@ -14,6 +14,9 @@ class OcrParam(c.Structure):
 def main():
     root = Path(__file__).resolve().parents[1]
     dll_path = Path(sys.argv[1]).resolve()
+    if len(sys.argv) > 2:
+        assert dll_path.name.encode("ascii") + b"\0" in Path(sys.argv[2]).read_bytes(), \
+            "Import library does not reference the packaged DLL filename"
     dll = c.CDLL(str(dll_path))
     header = (root / "include" / "OcrLiteCApi.h").read_text(encoding="utf-8")
     exports = set(re.findall(r"\b(Ocr\w+)\s*\(", header))

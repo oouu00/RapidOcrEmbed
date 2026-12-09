@@ -50,18 +50,18 @@ jobs:
         run: python RapidOcrEmbed/download_models.py ${{ matrix.model }}
       - name: Build embedded DLL
         run: python RapidOcrEmbed/build.py ${{ matrix.model }} --quant none --dll-only
-      - name: Test DLL exports and embedded inference
-        run: python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none.dll
       - name: Package DLL and API header
         run: |
           $package = 'dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64'
           New-Item -ItemType Directory -Path "$package/LICENSES" -Force | Out-Null
           Copy-Item 'RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none.dll' "$package/RapidOcrOnnx_${{ matrix.model }}.dll"
-          Copy-Item 'RapidOcrEmbed/win-CLIB-CPU-x64-${{ matrix.model }}/import/Release/RapidOcrOnnxStatic.lib' "$package/RapidOcrOnnx_${{ matrix.model }}.lib"
+          Copy-Item 'RapidOcrEmbed/output/RapidOcrOnnx_${{ matrix.model }}_none_import.lib' "$package/RapidOcrOnnx_${{ matrix.model }}.lib"
           Copy-Item 'RapidOcrEmbed/include/OcrLiteCApi.h', 'RapidOcrEmbed/LICENSE', 'RapidOcrEmbed/NOTICE', 'CI_BUILD.md' $package
           Copy-Item 'LICENSES/*' "$package/LICENSES"
           Get-FileHash "$package/*.dll" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content "$package/SHA256SUMS.txt" -Encoding utf8
           Compress-Archive -Path "$package/*" -DestinationPath "$package.zip"
+      - name: Test packaged DLL and import library
+        run: python RapidOcrEmbed/tests/smoke_dll.py dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64/RapidOcrOnnx_${{ matrix.model }}.dll dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64/RapidOcrOnnx_${{ matrix.model }}.lib
       - uses: actions/upload-artifact@v4
         with:
           name: RapidOcrEmbed-${{ matrix.model }}-windows-x64

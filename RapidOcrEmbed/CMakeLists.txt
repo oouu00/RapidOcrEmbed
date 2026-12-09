@@ -125,7 +125,10 @@ if (OCR_OUTPUT STREQUAL "JNI") # JNI
 elseif (OCR_OUTPUT STREQUAL "CLIB") # CLIB (DLL + Static Lib)
     # 动态库 (DLL) — OUTPUT_NAME 与静态库统一为 RapidOcrOnnxStatic
     add_library(RapidOcrOnnx SHARED ${OCR_COMPILE_CODE})
-    set_target_properties(RapidOcrOnnx PROPERTIES OUTPUT_NAME "RapidOcrOnnxStatic")
+    if (NOT DEFINED OCR_DLL_NAME)
+        set(OCR_DLL_NAME "RapidOcrOnnxStatic")
+    endif ()
+    set_target_properties(RapidOcrOnnx PROPERTIES OUTPUT_NAME "${OCR_DLL_NAME}")
     # Keep the DLL import library separate from the Qt static library of the same name.
     set_target_properties(RapidOcrOnnx PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/import")
     target_compile_definitions(RapidOcrOnnx PRIVATE __CLIB__)
