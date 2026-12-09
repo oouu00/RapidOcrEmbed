@@ -177,6 +177,9 @@ _QM_OCR_API int OcrGetResult(OCR_HANDLE handle, char *szBuf, int nLen) {
 }
 
 _QM_OCR_API int OcrGetResultMem(OCR_HANDLE handle, char **szBuf) {
+    if (!szBuf)
+        return 0;
+    *szBuf = nullptr;
     OCR_OBJ *pOcrObj = (OCR_OBJ *) handle;
     if (!pOcrObj)
         return 0;
@@ -186,11 +189,16 @@ _QM_OCR_API int OcrGetResultMem(OCR_HANDLE handle, char **szBuf) {
     if (*szBuf) {
         strncpy(*szBuf, pOcrObj->strRes.c_str(), pOcrObj->strRes.size());
         (*szBuf)[pOcrObj->strRes.size()] = 0;
+    } else {
+        return 0;
     }
 
     return len - 1;
 }
 
+_QM_OCR_API void OcrFreeResult(void *buffer) {
+    free(buffer);
+}
 
 _QM_OCR_API void OcrDestroy(OCR_HANDLE handle) {
     OCR_OBJ *pOcrObj = (OCR_OBJ *) handle;
@@ -425,17 +433,14 @@ _QM_OCR_API int OcrGetLayoutStrategyInfo(int index, char *szKey, int keyLen, cha
 
 _QM_OCR_API OCR_BOOL
 OcrInitTable(const char *szTableModel, const char *szTableDict, int nThreads) {
-    OCR_OBJ *pOcrObj = new OCR_OBJ;
-    if (pOcrObj) {
-        try {
-            pOcrObj->OcrObj.setNumThread(nThreads);
-            pOcrObj->OcrObj.initTableModel(szTableModel, szTableDict);
-        } catch (...) {
-            delete pOcrObj;
-            return FALSE;
-        }
+    if (!szTableModel || !szTableDict)
+        return FALSE;
+    try {
+        OcrLite ocr;
+        ocr.setNumThread(nThreads);
+        ocr.initTableModel(szTableModel, szTableDict);
         return TRUE;
-    } else {
+    } catch (...) {
         return FALSE;
     }
 }
@@ -776,6 +781,9 @@ _QM_OCR_API int OcrGetTableResult(OCR_HANDLE handle, char *szBuf, int nLen) {
 }
 
 _QM_OCR_API int OcrGetTableResultMem(OCR_HANDLE handle, char **szBuf) {
+    if (!szBuf)
+        return 0;
+    *szBuf = nullptr;
     OCR_OBJ *pOcrObj = (OCR_OBJ *) handle;
     if (!pOcrObj)
         return 0;
@@ -785,6 +793,8 @@ _QM_OCR_API int OcrGetTableResultMem(OCR_HANDLE handle, char **szBuf) {
     if (*szBuf) {
         strncpy(*szBuf, pOcrObj->tableStrRes.c_str(), pOcrObj->tableStrRes.size());
         (*szBuf)[pOcrObj->tableStrRes.size()] = 0;
+    } else {
+        return 0;
     }
     return len - 1;
 }

@@ -185,6 +185,15 @@ if (OCR_BENCHMARK AND (OCR_OUTPUT STREQUAL "BIN"))
             RUNTIME DESTINATION bin)
 endif ()
 
+if (OCR_OUTPUT STREQUAL "CLIB" AND OCR_EMBEDDED_MODELS)
+    add_executable(table_lifetime EXCLUDE_FROM_ALL tests/table_lifetime.cpp
+            src/TableNet.cpp src/OcrUtils.cpp src/clipper.cpp)
+    target_link_libraries(table_lifetime ${MNN_LIB} ${OnnxRuntime_LIBS} ${OpenCV_LIBS})
+    if (WIN32)
+        set_property(TARGET table_lifetime APPEND_STRING PROPERTY LINK_FLAGS " /FORCE:MULTIPLE")
+    endif ()
+endif ()
+
 # Windows Link CRT
 if (OCR_BUILD_CRT STREQUAL "True")
     include(${CMAKE_CURRENT_SOURCE_DIR}/OcrCRTLinkage.cmake)

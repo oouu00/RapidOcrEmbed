@@ -110,7 +110,9 @@ class RapidOcr:
         d.OcrGetResult.restype = ctypes.c_int
         d.OcrGetResult.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
         d.OcrGetResultMem.restype = ctypes.c_int
-        d.OcrGetResultMem.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_char_p)]
+        d.OcrGetResultMem.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        d.OcrFreeResult.restype = None
+        d.OcrFreeResult.argtypes = [ctypes.c_void_p]
         # Block API
         d.OcrGetBlockCount.restype = ctypes.c_int
         d.OcrGetBlockCount.argtypes = [ctypes.c_void_p]
@@ -212,11 +214,14 @@ class RapidOcr:
 
     # ---------- GetResultMem ----------
     def get_result_mem(self):
-        ptr = ctypes.c_char_p()
-        length = self.dll.OcrGetResultMem(self.handle, ctypes.byref(ptr))
-        if length <= 0 or not ptr.value:
-            return ""
-        return ptr.value.decode("utf-8")
+        ptr = ctypes.c_void_p()
+        try:
+            length = self.dll.OcrGetResultMem(self.handle, ctypes.byref(ptr))
+            if length <= 0 or not ptr.value:
+                return ""
+            return ctypes.string_at(ptr, length).decode("utf-8")
+        finally:
+            self.dll.OcrFreeResult(ptr)
 
     # ---------- Block API ----------
     def get_block_count(self):

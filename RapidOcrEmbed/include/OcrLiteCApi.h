@@ -55,6 +55,10 @@ _QM_OCR_API int OcrGetResult(OCR_HANDLE handle, char *szBuf, int nLen);
 
 _QM_OCR_API int OcrGetResultMem(OCR_HANDLE handle, char **szBuf);
 
+// Release a buffer from either *ResultMem API, including empty results. NULL is safe.
+// Buffers remain caller-owned after OcrDestroy; free them before unloading this DLL.
+_QM_OCR_API void OcrFreeResult(void *buffer);
+
 _QM_OCR_API void OcrDestroy(OCR_HANDLE handle);
 
 _QM_OCR_API int
@@ -85,6 +89,7 @@ _QM_OCR_API int OcrGetLayoutStrategyCount();
 
 _QM_OCR_API int OcrGetLayoutStrategyInfo(int index, char *szKey, int keyLen, char *szLabel, int labelLen, char *szDesc, int descLen);
 
+// Legacy load check only: returns a boolean, not a usable OCR/table handle.
 _QM_OCR_API OCR_BOOL
 OcrInitTable(const char *szTableModel, const char *szTableDict, int nThreads);
 

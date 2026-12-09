@@ -62,6 +62,17 @@ jobs:
           Compress-Archive -Path "$package/*" -DestinationPath "$package.zip"
       - name: Test packaged DLL and import library
         run: python RapidOcrEmbed/tests/smoke_dll.py dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64/RapidOcrOnnx_${{ matrix.model }}.dll dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64/RapidOcrOnnx_${{ matrix.model }}.lib
+      - name: Check DLL resource lifetimes
+        run: python RapidOcrEmbed/tests/dll_lifetime.py dist/RapidOcrEmbed-${{ matrix.model }}-windows-x64/RapidOcrOnnx_${{ matrix.model }}.dll
+      - name: Check table reload and failed-load rollback
+        run: |
+          cmake --build RapidOcrEmbed/win-CLIB-CPU-x64-${{ matrix.model }} --config Release --target table_lifetime --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $model = Join-Path $env:RUNNER_TEMP 'table-lifetime.onnx'
+          $dictionary = Join-Path $env:RUNNER_TEMP 'table-lifetime.txt'
+          Copy-Item 'RapidOcrEmbed/模型转二进制/models/SLANet_plus_onnx/SLANet_plus.onnx' $model
+          Copy-Item 'RapidOcrEmbed/模型转二进制/models/slanet_keys.txt' $dictionary
+          & RapidOcrEmbed/win-CLIB-CPU-x64-${{ matrix.model }}/Release/table_lifetime.exe $model $dictionary
       - uses: actions/upload-artifact@v4
         with:
           name: RapidOcrEmbed-${{ matrix.model }}-windows-x64

@@ -186,14 +186,14 @@ A derivative of [RapidAI/RapidOcrOnnx](https://github.com/RapidAI/RapidOcrOnnx),
 | Distribution | Separate .onnx + .dll | **Single DLL** (models embedded) |
 | Windows path | ANSI only | **UTF-8 / wide-char** (Chinese paths) |
 | Build | Dynamic deps | **Statically linked** ONNX Runtime + OpenCV |
-| C API | Basic | Extended: 33 exported functions |
+| C API | Basic | Extended: 34 exported functions |
 | Table recognition | — | **SLANet Plus** + **img2table** + MinerU IoU matching |
 | Inference | ONNX Runtime | ONNX Runtime + **MNN** (optional) |
 | Variants | — | tiny / small / medium |
 
 ### C API Reference
 
-33 exported functions (`extern "C"`, `Ocr*` prefix). Full signatures: [`include/OcrLiteCApi.h`](RapidOcrEmbed/include/OcrLiteCApi.h)
+34 exported functions (`extern "C"`, `Ocr*` prefix). Full signatures: [`include/OcrLiteCApi.h`](RapidOcrEmbed/include/OcrLiteCApi.h)
 
 **Initialization:**
 
@@ -201,7 +201,7 @@ A derivative of [RapidAI/RapidOcrOnnx](https://github.com/RapidAI/RapidOcrOnnx),
 |----------|---------|
 | `OcrInit(det, cls, rec, keys, nThreads)` | Load models from disk |
 | `OcrInitEmbedded(nThreads)` | Use embedded models (no file paths) |
-| `OcrInitTable(det, cls, rec, keys, tableModel, nThreads)` | Init table model from disk |
+| `OcrInitTable(tableModel, tableDict, nThreads)` | Legacy load check (returns bool, creates no usable handle) |
 | `OcrInitTableEmbedded(nThreads)` | Init OCR + SLANet Plus (embedded) |
 
 **Recognition:**
@@ -257,6 +257,19 @@ A derivative of [RapidAI/RapidOcrOnnx](https://github.com/RapidAI/RapidOcrOnnx),
 | Function | Purpose |
 |----------|---------|
 | `OcrDestroy(handle)` | Release handle |
+| `OcrFreeResult(buffer)` | Free a buffer from either `*ResultMem` function |
+
+The original 33 function names and signatures remain unchanged. Import by name;
+export ordinals are not a stable API. `OcrFreeResult` requires a DLL built with this
+addition (it is not in v1.0.1).
+
+Buffers returned by `OcrGetResultMem` and `OcrGetTableResultMem` belong to the caller.
+Release each non-null pointer exactly once with `OcrFreeResult` from the same DLL,
+even when the returned length is zero (an empty string still allocates one byte).
+They survive `OcrDestroy`, but must be freed before unloading the DLL. Do not free
+them through another CRT. `OcrFreeResult(NULL)` is safe. Allocation failure returns
+zero and a null pointer. The caller-buffer `OcrGetResult`/`OcrGetTableResult` APIs
+need no DLL allocation or corresponding free.
 
 ### OCR_PARAM Struct
 
@@ -497,14 +510,14 @@ python build_msvc.py --clean
 | 分发方式 | DLL + 外部 .onnx | **单文件 DLL**（模型内嵌） |
 | Windows 路径 | 仅 ANSI | **UTF-8 / 宽字符**，支持中文 |
 | 链接方式 | 动态依赖 | **静态链接**，CRT /MT |
-| C API | 基础 | 扩展：33 个导出函数 |
+| C API | 基础 | 扩展：34 个导出函数 |
 | 表格识别 | — | **SLANet Plus** + **img2table** + MinerU IoU 匹配 |
 | 推理引擎 | ONNX Runtime | ONNX Runtime + **MNN**（可选） |
 | 模型规格 | — | tiny / small / medium 三档 |
 
 ### C API 接口
 
-33 个导出函数（`extern "C"`，`Ocr*` 前缀）。完整签名见 [`include/OcrLiteCApi.h`](RapidOcrEmbed/include/OcrLiteCApi.h)
+34 个导出函数（`extern "C"`，`Ocr*` 前缀）。完整签名见 [`include/OcrLiteCApi.h`](RapidOcrEmbed/include/OcrLiteCApi.h)
 
 **初始化：**
 
@@ -512,7 +525,7 @@ python build_msvc.py --clean
 |------|------|
 | `OcrInit(det, cls, rec, keys, nThreads)` | 从磁盘加载模型创建句柄 |
 | `OcrInitEmbedded(nThreads)` | 使用内嵌模型创建句柄 |
-| `OcrInitTable(det, cls, rec, keys, tableModel, nThreads)` | 从磁盘初始化表格模型 |
+| `OcrInitTable(tableModel, tableDict, nThreads)` | 旧式加载检查（返回布尔值，不创建可用句柄） |
 | `OcrInitTableEmbedded(nThreads)` | 初始化 OCR + SLANet Plus（内嵌） |
 
 **识别：**
@@ -568,6 +581,16 @@ python build_msvc.py --clean
 | 函数 | 作用 |
 |------|------|
 | `OcrDestroy(handle)` | 释放句柄 |
+| `OcrFreeResult(buffer)` | 释放两个 `*ResultMem` 接口分配的缓冲区 |
+
+原有 33 个函数名和签名保持不变。请按名称导入，导出序号不属于稳定接口。
+`OcrFreeResult` 需要包含此新增接口的 DLL，v1.0.1 尚不提供。
+
+`OcrGetResultMem` 和 `OcrGetTableResultMem` 返回的缓冲区归调用者所有。
+每个非空指针都必须通过同一个 DLL 的 `OcrFreeResult` 释放一次，包括返回长度为 0
+的空字符串（仍分配 1 字节）。缓冲区在 `OcrDestroy` 后仍有效，但须在卸载 DLL 前释放，
+不要通过其他 CRT 释放。`OcrFreeResult(NULL)` 安全；分配失败返回 0 并输出空指针。
+使用调用者自备缓冲区的 `OcrGetResult`/`OcrGetTableResult` 无需这一步。
 
 ### OCR_PARAM 结构体
 
@@ -718,7 +741,7 @@ RapidOcrEmbed/
 │   ├── build.py
 │   ├── include/                # Public headers
 │   │   ├── OcrLite.h
-│   │   ├── OcrLiteCApi.h       # C API (33 functions)
+│   │   ├── OcrLiteCApi.h       # C API (34 functions)
 │   │   ├── ModelLoader.h
 │   │   └── models/             # Auto-generated (git-ignored)
 │   ├── src/                    # Implementation

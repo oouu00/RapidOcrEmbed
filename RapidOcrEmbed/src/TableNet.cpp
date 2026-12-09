@@ -5,6 +5,8 @@
 #include <fstream>
 #include <sstream>
 #include <cmath>
+#include <memory>
+#include <stdexcept>
 
 TableNet::~TableNet() {
     delete session;
@@ -35,12 +37,16 @@ void TableNet::setGpuIndex(int gpuIndex) {
 void TableNet::initModel(const std::string &pathStr) {
 #ifdef _WIN32
     std::wstring modelPath = strToWstr(pathStr);
-    session = new Ort::Session(env, modelPath.c_str(), sessionOptions);
+    auto nextSession = std::make_unique<Ort::Session>(env, modelPath.c_str(), sessionOptions);
 #else
-    session = new Ort::Session(env, pathStr.c_str(), sessionOptions);
+    auto nextSession = std::make_unique<Ort::Session>(env, pathStr.c_str(), sessionOptions);
 #endif
-    inputNamesPtr = getInputNames(session);
-    outputNamesPtr = getOutputNames(session);
+    auto nextInputNames = getInputNames(nextSession.get());
+    auto nextOutputNames = getOutputNames(nextSession.get());
+    delete session;
+    session = nextSession.release();
+    inputNamesPtr = std::move(nextInputNames);
+    outputNamesPtr = std::move(nextOutputNames);
 }
 
 #ifdef __EMBEDDED_MODELS__
@@ -48,19 +54,17 @@ void TableNet::initModel(const unsigned char* modelData, size_t modelSize) {
     // 从嵌入内存加载 ONNX 模型
     // ⚠️ 依赖: OnnxRuntimeConfig.cmake 中必须排除 flatbuffers.lib
     //   否则 MNN 的 flatbuffers 会覆盖 ORT 的, 导致模型验证失败
-    void* modelCopy = malloc(modelSize);
-    if (!modelCopy) {
-        throw std::runtime_error("Failed to allocate memory for table model");
+    if (!modelData || !modelSize) {
+        throw std::invalid_argument("Empty table model");
     }
-    memcpy(modelCopy, modelData, modelSize);
-    try {
-        session = new Ort::Session(env, modelCopy, modelSize, sessionOptions);
-    } catch (const std::exception& e) {
-        free(modelCopy);
-        throw;
-    }
-    inputNamesPtr = getInputNames(session);
-    outputNamesPtr = getOutputNames(session);
+    // Keep ORT's default model ownership; do not enable use_ort_model_bytes_directly.
+    auto nextSession = std::make_unique<Ort::Session>(env, modelData, modelSize, sessionOptions);
+    auto nextInputNames = getInputNames(nextSession.get());
+    auto nextOutputNames = getOutputNames(nextSession.get());
+    delete session;
+    session = nextSession.release();
+    inputNamesPtr = std::move(nextInputNames);
+    outputNamesPtr = std::move(nextOutputNames);
 }
 #endif
 

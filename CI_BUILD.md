@@ -3,6 +3,7 @@
 [GitHub Actions](https://github.com/cary-rowen/RapidOcrEmbed/actions/workflows/dll.yml)
 在推送到 `main`、提交 PR 或手动运行时，分别构建 small 和 medium。
 每个任务都执行导出函数检查、内嵌模型加载、图片 OCR 和 SLANet Plus 表格推理，
+并检查结果缓冲区释放以及重复初始化/销毁后的进程私有内存增长，
 全部通过后才上传 ZIP。运行记录的 **Artifacts** 中可以下载构建结果。
 
 ## 发布
@@ -45,6 +46,7 @@ Get-ChildItem 'RapidOcrEmbed/压缩包解压后到当前目录/*.rar' | ForEach-
 python RapidOcrEmbed/download_models.py small
 python RapidOcrEmbed/build.py small --quant none --dll-only
 python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_small_none.dll
+python RapidOcrEmbed/tests/dll_lifetime.py RapidOcrEmbed/output/RapidOcrOnnx_small_none.dll
 ```
 
 把 `small` 替换为 `medium` 可构建另一档。`--dll-only` 只构建 DLL 和导入库，
@@ -52,3 +54,9 @@ python RapidOcrEmbed/tests/smoke_dll.py RapidOcrEmbed/output/RapidOcrOnnx_small_
 省略该参数仍会构建原有的 DLL 和 Qt 静态库。模型下载地址固定到
 PaddlePaddle 官方 Hugging Face 仓库的提交；旧图片方向模型来自 SWHL/RapidOCR。
 具体版本见 `RapidOcrEmbed/download_models.py`。此流程不构建 Qt 应用。
+
+对比同一工具链构建的修复前后版本时，可分别运行
+`python RapidOcrEmbed/tests/snapshot_dll.py <DLL路径> <输出JSON路径>`，
+在同一台机器上比较两个 JSON 文件。脚本覆盖 5 张图片的方向开关及 2 张表格的
+两种模式，记录文本、坐标、置信度和 HTML，排除计时字段；不同 CPU 或模型的结果
+不应直接作为逐位一致的基线。

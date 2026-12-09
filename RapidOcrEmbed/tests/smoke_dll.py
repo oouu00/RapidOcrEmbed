@@ -37,10 +37,39 @@ def main():
     for name in ("OcrGetResult", "OcrGetTableResult"):
         getattr(dll, name).argtypes = [c.c_void_p, c.c_char_p, c.c_int]
         getattr(dll, name).restype = c.c_int
+    for name in ("OcrGetResultMem", "OcrGetTableResultMem"):
+        getattr(dll, name).argtypes = [c.c_void_p, c.POINTER(c.c_void_p)]
+        getattr(dll, name).restype = c.c_int
+    dll.OcrFreeResult.argtypes = [c.c_void_p]
+    dll.OcrFreeResult.restype = None
+    dll.OcrFreeResult(None)
+
+    retained = []
+
+    def check_allocated(name, expected):
+        getter = getattr(dll, name)
+        assert getter(handle, None) == 0
+        pointer = c.c_void_p(0x1234)
+        assert getter(None, c.byref(pointer)) == 0
+        assert pointer.value is None
+        for _ in range(256):
+            pointer = c.c_void_p()
+            try:
+                assert getter(handle, c.byref(pointer)) == len(expected)
+                assert pointer.value, "Even an empty result must own a NUL terminator"
+                assert c.string_at(pointer) == expected
+            finally:
+                dll.OcrFreeResult(pointer)
+        pointer = c.c_void_p()
+        length = getter(handle, c.byref(pointer))
+        retained.append((pointer, expected))
+        assert length == len(expected) and pointer.value
 
     handle = dll.OcrInitEmbedded(2)
     assert handle, "Embedded model initialization failed"
     try:
+        check_allocated("OcrGetResultMem", b"")
+        check_allocated("OcrGetTableResultMem", b"")
         data = (root / "测试" / "1.jpg").read_bytes()
         param = OcrParam(50, 1024, 0.6, 0.3, 2.0, 1)
         assert dll.OcrDetectMem(handle, data, len(data), c.byref(param)), "OCR failed"
@@ -50,6 +79,7 @@ def main():
         assert dll.OcrGetResult(handle, text, len(text)) > 0
         assert "你好" in text.value.decode("utf-8"), "Expected Chinese fixture text was not recognized"
         print(f"OCR result: {text.value.decode('utf-8')}")
+        check_allocated("OcrGetResultMem", text.value)
 
         data = (root / "测试" / "333.jpg").read_bytes()
         assert dll.OcrDetectTableMem(handle, data, len(data), c.byref(param)), "Table inference failed"
@@ -58,8 +88,15 @@ def main():
         html = c.create_string_buffer(length + 1)
         assert dll.OcrGetTableResult(handle, html, len(html)) > 0
         assert "<table" in html.value.decode("utf-8").lower(), "Invalid table HTML"
+        check_allocated("OcrGetTableResultMem", html.value)
     finally:
         dll.OcrDestroy(handle)
+        try:
+            for pointer, expected in retained:
+                assert c.string_at(pointer) == expected, "Results must outlive their OCR handle"
+        finally:
+            for pointer, _ in retained:
+                dll.OcrFreeResult(pointer)
     print(f"PASS: {dll_path.name}, {len(exports)} exports, embedded OCR and table inference")
 
 
